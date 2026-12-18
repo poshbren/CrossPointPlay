@@ -1,0 +1,25 @@
+diff --git a/src/HalDisplay.h b/src/HalDisplay.h
+index eeef57d..e33271c 100644
+--- a/src/HalDisplay.h
++++ b/src/HalDisplay.h
+@@ -33,6 +33,9 @@ public:
+   const char* controllerName() const;
+   const char* panelName() const { return nullptr; }
+ 
++  // SDL has no physical panel to measure. Zero signals no calibration.
++  uint8_t calibrateVcom() { return 0; }
++
+   void setReaderRefresh(bool) {}
+   // The SDL preview already composes all grayscale levels.
+   void setOverlayFullTone(bool) {}
+@@ -81,6 +84,10 @@ public:
+   void waitRefreshComplete();
+   bool supportsAsyncRefresh() const;
+   void displayWindow(int x, int y, int w, int h);
++  // SDL has no panel power state to change after refreshing.
++  void displayWindow(int x, int y, int w, int h, bool /*turnOffScreen*/) {
++    displayWindow(x, y, w, h);
++  }
+   void refreshDisplay(RefreshMode mode = RefreshMode::FAST_REFRESH,
+                       bool turnOffScreen = false);
+   void setBusyWaitSliceHook(bool (*)(int8_t, uint8_t)) {}
