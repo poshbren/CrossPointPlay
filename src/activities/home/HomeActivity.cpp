@@ -287,6 +287,7 @@ void HomeActivity::onEnter() {
     const HomeMenuItem slot = slotItem();
     coverGridUi->begin(recentBooks,
                        slot == HomeMenuItem::PLUGINS        ? CoverGridHomeUi::SlotTab::PLUGINS
+                       : slot == HomeMenuItem::GAMES        ? CoverGridHomeUi::SlotTab::GAMES
                        : slot == HomeMenuItem::OPDS_BROWSER ? CoverGridHomeUi::SlotTab::OPDS
                                                             : CoverGridHomeUi::SlotTab::NONE,
                        hasContinueReading);
@@ -349,6 +350,7 @@ void HomeActivity::freeCoverBuffer() {
 }
 
 void HomeActivity::loop() {
+  if (gamesPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -365,6 +367,16 @@ void HomeActivity::loop() {
       case HomeMenuItem::LIBRARY:
         onLibraryOpen();
         break;
+      case HomeMenuItem::GAMES: {
+        const char* options[] = {tr(STR_SOLITAIRE), tr(STR_BACK)};
+        gamesPopup.show(tr(STR_GAMES), options, 2, 0, [this](int choice) {
+          if (choice != 0) return;
+          const char* close[] = {tr(STR_OK_BUTTON)};
+          gamesPopup.showMessage(tr(STR_GAMES), tr(STR_GAME_PREVIEW), close, 1, 0, nullptr);
+        });
+        requestUpdate();
+        break;
+      }
       case HomeMenuItem::PLUGINS:
         onPluginsOpen();
         break;
@@ -506,6 +518,8 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
+  if (gamesPopup.isActive()) renderer.clearScreen();
+  if (gamesPopup.processRender(renderer, mappedInput)) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
@@ -584,7 +598,10 @@ void HomeActivity::render(RenderLock&&) {
                                         tr(STR_SETTINGS_TITLE)};
   std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Settings};
 
-  if (slotItem() != HomeMenuItem::NONE) {
+  if (slotItem() == HomeMenuItem::GAMES) {
+    menuItems.insert(menuItems.begin() + 2, tr(STR_GAMES));
+    menuIcons.insert(menuIcons.begin() + 2, Blocks);
+  } else if (slotItem() != HomeMenuItem::NONE) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
     menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
   }
