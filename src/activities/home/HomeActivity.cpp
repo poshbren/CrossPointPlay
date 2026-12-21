@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 #include "CrossPointSettings.h"
@@ -24,6 +25,7 @@
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
+#include "activities/games/GamesActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/BookProgress.h"
@@ -350,7 +352,6 @@ void HomeActivity::freeCoverBuffer() {
 }
 
 void HomeActivity::loop() {
-  if (gamesPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -367,16 +368,9 @@ void HomeActivity::loop() {
       case HomeMenuItem::LIBRARY:
         onLibraryOpen();
         break;
-      case HomeMenuItem::GAMES: {
-        const char* options[] = {tr(STR_SOLITAIRE), tr(STR_BACK)};
-        gamesPopup.show(tr(STR_GAMES), options, 2, 0, [this](int choice) {
-          if (choice != 0) return;
-          const char* close[] = {tr(STR_OK_BUTTON)};
-          gamesPopup.showMessage(tr(STR_GAMES), tr(STR_GAME_PREVIEW), close, 1, 0, nullptr);
-        });
-        requestUpdate();
+      case HomeMenuItem::GAMES:
+        activityManager.pushActivity(std::make_unique<GamesActivity>(renderer, mappedInput));
         break;
-      }
       case HomeMenuItem::PLUGINS:
         onPluginsOpen();
         break;
@@ -518,8 +512,6 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
-  if (gamesPopup.isActive()) renderer.clearScreen();
-  if (gamesPopup.processRender(renderer, mappedInput)) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();

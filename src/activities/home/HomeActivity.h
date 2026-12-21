@@ -6,7 +6,6 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
-#include "components/OptionPopup.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -14,7 +13,6 @@ struct Rect;
 class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
   ButtonNavigator buttonNavigator;
-  OptionPopup gamesPopup;
   int selectorIndex = 0;
   bool recentsLoading = false;
   bool recentsLoaded = false;

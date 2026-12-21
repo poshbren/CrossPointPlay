@@ -1,0 +1,80 @@
+#include "GamesActivity.h"
+
+#include <I18n.h>
+
+#include <iterator>
+#include <memory>
+#include <utility>
+
+#include "activities/util/DetailsActivity.h"
+#include "components/UITheme.h"
+
+namespace fui = freeink::ui;
+
+namespace {
+struct Game {
+  StrId title;
+  StrId subtitle;
+  StrId objective;
+};
+
+constexpr Game games[] = {
+    {StrId::STR_SOLITAIRE, StrId::STR_GAMES_KLONDIKE, StrId::STR_GAMES_CARDS_GOAL},
+    {StrId::STR_GAMES_SUDOKU, StrId::STR_GAMES_NUMBERS, StrId::STR_GAMES_SUDOKU_GOAL},
+    {StrId::STR_GAMES_CHESS, StrId::STR_GAMES_STRATEGY, StrId::STR_GAMES_CHESS_GOAL},
+};
+}  // namespace
+
+GamesActivity::GamesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+    : UiListActivity("Games", renderer, mappedInput) {
+  static_assert(std::size(games) == GAME_COUNT);
+  for (int i = 0; i < GAME_COUNT; ++i) {
+    rows[i].label = I18N.get(games[i].title);
+    rows[i].subtitle = I18N.get(games[i].subtitle);
+    rows[i].value = tr(STR_GAMES_PREVIEW);
+    rows[i].actionValue = i;
+  }
+  rows[GAME_COUNT].label = tr(STR_BACK);
+  rows[GAME_COUNT].actionValue = GAME_COUNT;
+}
+
+const char* GamesActivity::headerTitle() const { return tr(STR_GAMES); }
+
+void GamesActivity::activateIndex(int index) {
+  app.clearTapFlash();
+  if (index == GAME_COUNT) {
+    finish();
+    return;
+  }
+  if (index < 0 || index >= GAME_COUNT) return;
+  nav.selected = index;
+
+  DetailsSpec preview;
+  preview.header = tr(STR_GAMES);
+  preview.title = rows[index].label;
+  preview.author = rows[index].subtitle;
+  preview.metadata = I18N.get(games[index].objective);
+  preview.status = tr(STR_GAMES_PREVIEW_ONLY);
+  preview.actionLabel = tr(STR_BACK);
+  activityManager.pushActivity(std::make_unique<DetailsActivity>(renderer, mappedInput, std::move(preview)));
+}
+
+void GamesActivity::buildScreen(UiScreen& screen) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  screen.setContentMarginFromScreen(fui::Insets{
+      static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
+      static_cast<int16_t>(renderer.getScreenWidth() - safe.x - safe.width),
+      static_cast<int16_t>(renderer.getScreenHeight() - safe.y - safe.height), static_cast<int16_t>(safe.x)});
+  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+
+  fui::ListProps props;
+  props.items = rows;
+  props.count = ROW_COUNT;
+  props.action = ACTION_ROW;
+  props.inputMask = fui::InputTouch;
+  props.subtitleText = screen.theme().smallText;
+  props.subtitleText.maxLines = 2;
+  syncListViewport(screen, props);
+  screen.list(props);
+}
