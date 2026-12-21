@@ -6,6 +6,7 @@
 #include <memory>
 #include <utility>
 
+#include "GameIcons.h"
 #include "activities/util/DetailsActivity.h"
 #include "components/UITheme.h"
 
@@ -16,12 +17,13 @@ struct Game {
   StrId title;
   StrId subtitle;
   StrId objective;
+  const game_icons::Mask& icon;
 };
 
 constexpr Game games[] = {
-    {StrId::STR_SOLITAIRE, StrId::STR_GAMES_KLONDIKE, StrId::STR_GAMES_CARDS_GOAL},
-    {StrId::STR_GAMES_SUDOKU, StrId::STR_GAMES_NUMBERS, StrId::STR_GAMES_SUDOKU_GOAL},
-    {StrId::STR_GAMES_CHESS, StrId::STR_GAMES_STRATEGY, StrId::STR_GAMES_CHESS_GOAL},
+    {StrId::STR_SOLITAIRE, StrId::STR_GAMES_KLONDIKE, StrId::STR_GAMES_CARDS_GOAL, game_icons::solitaire},
+    {StrId::STR_GAMES_SUDOKU, StrId::STR_GAMES_NUMBERS, StrId::STR_GAMES_SUDOKU_GOAL, game_icons::sudoku},
+    {StrId::STR_GAMES_CHESS, StrId::STR_GAMES_STRATEGY, StrId::STR_GAMES_CHESS_GOAL, game_icons::chess},
 };
 }  // namespace
 
@@ -32,6 +34,7 @@ GamesActivity::GamesActivity(GfxRenderer& renderer, MappedInputManager& mappedIn
     rows[i].label = I18N.get(games[i].title);
     rows[i].subtitle = I18N.get(games[i].subtitle);
     rows[i].value = tr(STR_GAMES_PREVIEW);
+    rows[i].icon = {games[i].icon.bits, 32, 32, fui::BitmapFormat::Mask1};
     rows[i].actionValue = i;
   }
   rows[GAME_COUNT].label = tr(STR_BACK);
