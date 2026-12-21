@@ -30,3 +30,19 @@ a reading page to the folder containing the current book. You can also assign
 Browse Files to Double Tap or Long Press. These assignments apply while reading;
 the default Tap action remains Home. Set Double Tap to Ignore if you want a
 single tap to act without waiting for a possible second tap.
+
+## Solitaire on the EEGOREAD A4 simulator
+
+In portrait orientation, open **Games → Solitaire**. Click a face-up card
+to select it and the cards below it. Click the same card to cancel, or click
+another column to move the selection. An invalid move keeps the selection.
+Move a single exposed card to its matching foundation by clicking the suit
+at the top. You can also move a foundation card back to a column.
+
+Click the face-down stock at the top left to draw one card. The number at
+the top right shows how many remain. Click the empty stock to recycle the
+waste, then click again to draw.
+
+**New deal → Confirm** advances to the next deal. **Cancel** keeps your game.
+**Back** cancels the prompt if it is open. Leaving the board with **Back**
+discards the game. Reopening Solitaire starts the same first deal for testing.
