@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "GameIcons.h"
+#include "solitaire/CardDemoActivity.h"
 #include "activities/util/DetailsActivity.h"
 #include "components/UITheme.h"
 
@@ -33,7 +34,7 @@ GamesActivity::GamesActivity(GfxRenderer& renderer, MappedInputManager& mappedIn
   for (int i = 0; i < GAME_COUNT; ++i) {
     rows[i].label = I18N.get(games[i].title);
     rows[i].subtitle = I18N.get(games[i].subtitle);
-    rows[i].value = tr(STR_GAMES_PREVIEW);
+    rows[i].value = i == 0 ? tr(STR_CARD_DEMO) : tr(STR_GAMES_PREVIEW);
     rows[i].icon = {games[i].icon.bits, 32, 32, fui::BitmapFormat::Mask1};
     rows[i].actionValue = i;
   }
@@ -51,6 +52,11 @@ void GamesActivity::activateIndex(int index) {
   }
   if (index < 0 || index >= GAME_COUNT) return;
   nav.selected = index;
+
+  if (index == 0) {
+    activityManager.pushActivity(std::make_unique<CardDemoActivity>(renderer, mappedInput));
+    return;
+  }
 
   DetailsSpec preview;
   preview.header = tr(STR_GAMES);
