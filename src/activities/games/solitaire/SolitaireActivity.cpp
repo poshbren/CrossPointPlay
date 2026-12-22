@@ -32,6 +32,8 @@ SolitaireActivity::SolitaireActivity(GfxRenderer& r, MappedInputManager& input)
 void SolitaireActivity::onEnter() {
   Activity::onEnter();
   resetUi();
+  repaint = {};
+  boardReady = false;
   loadFailed = !round.load();
   if (!loadFailed && !round.hasSave()) saveFailed = !round.save();
   if (!loadFailed && round.game.canAutoComplete() && fitsBoard(UITheme::getInstance().getContentArea(renderer)))
@@ -97,6 +99,9 @@ void SolitaireActivity::choose(int value, int y) {
     auto& game = round.game;
     closeRouting();
     invalid = false;
+    const int previousScore = game.score();
+    const int source = selected.source == Source::Column ? selected.index : -1;
+    const bool onBoard = prompt == Prompt::None && !game.won() && !loadFailed;
     const bool wasReady = game.canAutoComplete();
     if (prompt == Prompt::Complete) {
       if (value == Confirm) {
@@ -136,6 +141,14 @@ void SolitaireActivity::choose(int value, int y) {
       changed = round.record();
     }
     if (changed && !wasReady && game.canAutoComplete()) prompt = Prompt::Complete;
+    // Undo may affect any column. Dialogs, wins and score changes also touch the footer.
+    repaint = {};
+    if (onBoard && boardReady && prompt == Prompt::None && !game.won() && value != Undo &&
+        previousScore == game.score()) {
+      repaint.regional = true;
+      repaint.source = source;
+      if (value >= FirstColumn && value < FirstFoundation) repaint.destination = value;
+    }
   }
   if (changed) {
     const bool saved = round.save();
@@ -153,9 +166,20 @@ void SolitaireActivity::loop() {
     choose(Back, 0);
 }
 void SolitaireActivity::render(RenderLock&&) {
-  renderer.clearScreen();
+  const bool board = !loadFailed && prompt == Prompt::None && !round.game.won() &&
+                     renderer.getOrientation() == GfxRenderer::Portrait &&
+                     fitsBoard(UITheme::getInstance().getContentArea(renderer));
+  repaint.regional = repaint.regional && board;
+  if (!repaint.regional) renderer.clearScreen();
   renderUi();
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  if (repaint.regional) {
+    LOG_DBG("SOL", "Window %d x %d", renderer.getScreenWidth(), repaint.bottom);
+    renderer.displayWindow(0, 0, renderer.getScreenWidth(), repaint.bottom);
+  } else {
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  }
+  boardReady = board;
+  repaint = {};
 }
 
 void SolitaireActivity::drawBoard(UiScreen& screen) {
@@ -168,13 +192,28 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
         {static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(w), static_cast<int16_t>(h)}, ACTION,
         static_cast<int16_t>(value), fui::InputTouch);
   };
+  constexpr int gap = 6;
+  const int w = (area.width - 6 * gap) / 7;
+  const int h = std::min(92, w * 7 / 5);
+  const int x0 = left + (area.width - 7 * w - 6 * gap) / 2;
+  const auto x = [&](int col) { return x0 + col * (w + gap); };
+  const int reserve = top + 50;
+  const int board = reserve + h + 18;
+  const int footer = bottom - 104;
+  if (repaint.regional) {
+    // Stock, foundations and header can all change on a single tap.
+    repaint.bottom = board;
+    renderer.fillRect(0, 0, renderer.getScreenWidth(), board, false);
+  }
   label(renderer, left + 42, top + 21, tr(STR_BACK));
   hit(left, top, 94, 48, Back);
   const auto& game = round.game;
   const auto button = [&](int cx, int value, const char* text, bool enabled = true) {
     const int width = area.width / 2 - 16;
-    renderer.drawRoundedRect(cx - width / 2, bottom - 52, width, 48, 2, 6, true);
-    label(renderer, cx, bottom - 28, text);
+    if (!repaint.regional) {
+      renderer.drawRoundedRect(cx - width / 2, bottom - 52, width, 48, 2, 6, true);
+      label(renderer, cx, bottom - 28, text);
+    }
     if (enabled) hit(cx - width / 2, bottom - 52, width, 48, value);
   };
   if (prompt != Prompt::None && prompt != Prompt::Complete) {
@@ -215,14 +254,6 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
     button(center, Deal, tr(STR_CARD_DEAL));
     return;
   }
-  constexpr int gap = 6;
-  const int w = (area.width - 6 * gap) / 7;
-  const int h = std::min(92, w * 7 / 5);
-  const int x0 = left + (area.width - 7 * w - 6 * gap) / 2;
-  const auto x = [&](int col) { return x0 + col * (w + gap); };
-  const int reserve = top + 50;
-  const int board = reserve + h + 18;
-  const int footer = bottom - 104;
   char count[12];
   std::snprintf(count, sizeof(count), "%d", game.stockCount());
   label(renderer, right - 40, top + 21, count);
@@ -261,14 +292,24 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
     const int gaps = std::max(0, size - hidden - 1);
     const int space = footer - board - h - 3;
     const int hiddenStep = std::clamp((space - 32 * gaps) / std::max(1, hidden), 7, 20);
+    const int firstY = board + hidden * hiddenStep;
+    const int step = std::min(42, (footer - firstY - h - 3) / std::max(1, gaps));
+    const int stackBottom = firstY + h + gaps * step;
+    // Rebuild every touch target, including the retained columns.
+    if (size || hasSelection) hit(x(col), firstY, w, h + gaps * step, col);
+    if (repaint.regional) {
+      if (col != repaint.source && col != repaint.destination) continue;
+      // Erase the previous tail when moving cards off a long stack.
+      const int end = std::max(stacks[col].bottom, stackBottom);
+      renderer.fillRect(x(col), board, w, end - board, false);
+      repaint.bottom = std::max(repaint.bottom, end);
+    }
+    stacks[col] = {firstY, step, stackBottom};
     int y = board;
     for (int row = 0; row < hidden; ++row) {
       drawBack(renderer, x(col), y, w, h);
       y += hiddenStep;
     }
-    const int step = std::min(42, (footer - y - h - 3) / std::max(1, gaps));
-    stacks[col] = {y, step};
-    if (size || hasSelection) hit(x(col), y, w, h + gaps * step, col);
     if (!size) drawSpace(renderer, x(col), y, w, h);
     for (int row = hidden; row < size; ++row) {
       const Card card = *game.cardAt(col, row);
@@ -278,7 +319,7 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
       y += step;
     }
   }
-  renderer.drawLine(left, footer, right - 1, footer);
+  if (!repaint.regional) renderer.drawLine(left, footer, right - 1, footer);
   if (saveFailed)
     label(renderer, center, top + 21, tr(STR_SAVE_PROGRESS_FAILED));
   else if (invalid)
@@ -306,7 +347,7 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
     scores(footer + 25, false);
     return;
   }
-  scores(footer + 25, false);
+  if (!repaint.regional) scores(footer + 25, false);
   button(left + area.width / 4, Undo, tr(STR_CARD_UNDO), round.canUndo());
   button(right - area.width / 4, Deal, tr(STR_CARD_DEAL));
 }

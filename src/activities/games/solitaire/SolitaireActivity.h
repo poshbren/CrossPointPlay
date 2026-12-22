@@ -20,6 +20,7 @@ class SolitaireActivity final : public Activity, private UiAppHost {
   struct StackLayout {
     int firstY;
     int step;
+    int bottom;
   };
   void drawBoard(UiScreen& screen);
   void choose(int value, int y);
@@ -29,6 +30,14 @@ class SolitaireActivity final : public Activity, private UiAppHost {
   bool saveFailed = false;
   bool loadFailed = false;
   StackLayout stacks[7]{};
+  // A single-use request. Unsolicited renders always rebuild the whole board.
+  struct Repaint {
+    bool regional = false;
+    int source = -1;
+    int destination = -1;
+    int bottom = 0;
+  } repaint;
+  bool boardReady = false;
   Selection selected;
   enum class Prompt { None, Redeal, Leave, Reset, Complete };
   Prompt prompt = Prompt::None;
