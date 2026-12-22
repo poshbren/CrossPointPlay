@@ -239,16 +239,19 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
     hit(x(1), reserve, w, h, Waste);
   } else
     drawSpace(renderer, x(1), reserve, w, h);
+  // Empty piles are only touch targets when a card is selected.
+  const bool hasSelection = selected.source != Source::None;
   for (int i = 0; i < 4; ++i) {
     const Suit suit = static_cast<Suit>(i);
-    if (const int rank = game.foundationRank(suit)) {
+    const int rank = game.foundationRank(suit);
+    if (rank) {
       const bool active = selected.source == Source::Foundation && selected.index == i;
       const Card card{rank, suit};
       if (active) focus = card;
       drawCard(renderer, x(i + 3), reserve, w, h, card, active);
     } else
       drawSpace(renderer, x(i + 3), reserve, w, h, i);
-    hit(x(i + 3), reserve, w, h, FirstFoundation + i);
+    if (rank || hasSelection) hit(x(i + 3), reserve, w, h, FirstFoundation + i);
   }
   renderer.fillRect(left, board - 10, area.width, 2);
   // One hit per column keeps even a full tableau within UiAppHost's 24 regions.
@@ -265,7 +268,7 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
     }
     const int step = std::min(42, (footer - y - h - 3) / std::max(1, gaps));
     stacks[col] = {y, step};
-    hit(x(col), y, w, h + gaps * step, col);
+    if (size || hasSelection) hit(x(col), y, w, h + gaps * step, col);
     if (!size) drawSpace(renderer, x(col), y, w, h);
     for (int row = hidden; row < size; ++row) {
       const Card card = *game.cardAt(col, row);
