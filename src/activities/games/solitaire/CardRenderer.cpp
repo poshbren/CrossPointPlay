@@ -157,11 +157,7 @@ void drawBack(const GfxRenderer& r, int x, int y, int w, int h) {
 }
 
 void drawSpace(const GfxRenderer& r, int x, int y, int w, int h, int suit) {
-  if (suit >= 0) {
-    r.drawRoundedRect(x, y, w, h, 2, 6, true);
-    pip(r, x + w / 2, y + h / 2, suit, faceSuitScale);
-    return;
-  }
+  if (suit >= 0) pip(r, x + w / 2, y + h / 2, suit, faceSuitScale);
   for (int i = 4; i < w - 6; i += 8) {
     r.fillRect(x + i, y, 4, 1);
     r.fillRect(x + i, y + h - 1, 4, 1);

@@ -222,7 +222,8 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
   const auto button = [&](int cx, int value, const char* text, bool enabled = true) {
     const int width = area.width / 2 - 16;
     if (!repaint.regional) {
-      renderer.drawRoundedRect(cx - width / 2, bottom - 52, width, 48, 2, 6, true);
+      const int inset = (value == Undo || (value == Deal && cx != center)) ? 10 : 0;
+      renderer.drawRoundedRect(cx - width / 2 + inset, bottom - 52, width - 2 * inset, 48, 2, 6, true);
       label(renderer, cx, bottom - 28, text);
     }
     if (enabled) hit(cx - width / 2, bottom - 52, width, 48, value);
