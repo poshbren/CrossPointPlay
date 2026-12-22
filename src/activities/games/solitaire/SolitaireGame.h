@@ -23,6 +23,14 @@ class SolitaireGame {
   const Card* wasteTop() const { return drawn ? &stock[drawn - 1] : nullptr; }
   int foundationRank(Suit suit) const;
   bool won() const;
+  bool canAutoComplete() const;
+  bool autoComplete();
+  int score() const;
+  // Explicit byte layout for undo and save files. No pointers, padding or native integers.
+  using Snapshot = std::array<uint8_t, 74>;
+  Snapshot snapshot() const;
+  static bool valid(const Snapshot& state);
+  bool restore(const Snapshot& state);
 
   // One tap draws one card, or recycles an exhausted pile without drawing.
   bool draw();
@@ -45,6 +53,8 @@ class SolitaireGame {
   std::array<Card, 24> stock{};
   int remaining = 0;
   int drawn = 0;
+  int actions = 0;
+  void countAction();
   std::array<int, 4> foundations{};
 
   template <typename CardAt>

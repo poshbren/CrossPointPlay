@@ -1,6 +1,7 @@
 #include "SolitaireActivity.h"
 
 #include <I18n.h>
+#include <esp_random.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -14,7 +15,9 @@ namespace fui = freeink::ui;
 namespace {
 using namespace solitaire;
 constexpr fui::ActionId ACTION = 1;
-enum Control { Back = -6, Stock, Waste, Deal, Cancel, Confirm, FirstColumn, FirstFoundation = 7 };
+enum Control { Back = -7, Undo, Stock, Waste, Deal, Cancel, Confirm, FirstColumn, FirstFoundation = 7 };
+bool fitsBoard(const Rect& area) { return area.width >= 480 && area.height >= 708; }
+
 void label(const GfxRenderer& r, int cx, int cy, const char* text, bool ink = true, bool bold = false) {
   const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
   const int font = bold ? UI_12_FONT_ID : UI_10_FONT_ID;
@@ -24,16 +27,21 @@ void label(const GfxRenderer& r, int cx, int cy, const char* text, bool ink = tr
 }  // namespace
 
 SolitaireActivity::SolitaireActivity(GfxRenderer& r, MappedInputManager& input)
-    : Activity("Solitaire", r, input), UiAppHost(r) {}
+    : Activity("Solitaire", r, input), UiAppHost(r), round(esp_random()) {}
 
 void SolitaireActivity::onEnter() {
   Activity::onEnter();
   resetUi();
+  loadFailed = !round.load();
+  if (!loadFailed && !round.hasSave()) saveFailed = !round.save();
+  if (!loadFailed && round.game.canAutoComplete() && fitsBoard(UITheme::getInstance().getContentArea(renderer)))
+    prompt = Prompt::Complete;
   app.setScreen([](UiScreen& screen, void* user) { static_cast<SolitaireActivity*>(user)->drawBoard(screen); }, this);
   requestUpdate();
 }
 
 void SolitaireActivity::tapColumn(int col, int y) {
+  auto& game = round.game;
   const auto stack = stacks[col];
   const int last = game.columnSize(col) - 1;
   if (selected.source == Source::None || (selected.source == Source::Column && selected.index == col)) {
@@ -62,6 +70,7 @@ void SolitaireActivity::tapColumn(int col, int y) {
 }
 
 void SolitaireActivity::tapFoundation(Suit suit) {
+  auto& game = round.game;
   if (selected.source == Source::Column) {
     const Card* card = game.cardAt(selected.index, selected.row);
     invalid = !card || card->suit != suit || selected.row != game.columnSize(selected.index) - 1 ||
@@ -77,22 +86,42 @@ void SolitaireActivity::tapFoundation(Suit suit) {
 
 void SolitaireActivity::choose(int value, int y) {
   app.clearTapFlash();
-  if (value == Back && !confirming) {
+  if ((value == Back && prompt == Prompt::None && (!saveFailed || round.save())) ||
+      (value == Confirm && prompt == Prompt::Leave)) {
     finish();
     return;
   }
+  bool changed = false;
   {
     RenderLock lock;
+    auto& game = round.game;
     closeRouting();
     invalid = false;
-    if (confirming) {
+    const bool wasReady = game.canAutoComplete();
+    if (prompt == Prompt::Complete) {
       if (value == Confirm) {
-        game.newGame(++seed);
+        invalid = !game.autoComplete();
+        if (!invalid) changed = round.record();
+      }
+      prompt = Prompt::None;
+    } else if (prompt != Prompt::None) {
+      if (value == Confirm) {
+        loadFailed = false;
+        round.start(esp_random());
+        changed = true;
         selected = {};
       }
-      confirming = false;
+      prompt = Prompt::None;
+    } else if (value == Back) {
+      prompt = Prompt::Leave;
+    } else if (value == Deal && game.won()) {
+      round.start(esp_random());
+      changed = true;
+    } else if (value == Undo) {
+      changed = round.undo();
+      selected = {};
     } else if (value == Deal) {
-      confirming = true;
+      prompt = loadFailed ? Prompt::Reset : Prompt::Redeal;
     } else if (!game.won()) {
       if (value == Stock) {
         game.draw();
@@ -104,7 +133,14 @@ void SolitaireActivity::choose(int value, int y) {
       } else if (value >= FirstColumn) {
         tapColumn(value, y);
       }
+      changed = round.record();
     }
+    if (changed && !wasReady && game.canAutoComplete()) prompt = Prompt::Complete;
+  }
+  if (changed) {
+    const bool saved = round.save();
+    RenderLock lock;
+    saveFailed = !saved;
   }
   requestUpdate();
 }
@@ -127,19 +163,58 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
   const int left = area.x, right = left + area.width, center = left + area.width / 2;
   const int top = area.y, bottom = top + area.height;
   const auto hit = [&](int x, int y, int w, int h, int value) {
-    if (confirming && value != Back && value != Confirm && value != Cancel) return;
+    if (prompt == Prompt::Complete && value != Back && value != Confirm && value != Cancel) return;
     screen.frame().hit(
         {static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(w), static_cast<int16_t>(h)}, ACTION,
         static_cast<int16_t>(value), fui::InputTouch);
   };
   label(renderer, left + 42, top + 21, tr(STR_BACK));
   hit(left, top, 94, 48, Back);
-  label(renderer, center, top + 21, tr(STR_SOLITAIRE), true, true);
-  if (area.width < 480 || area.height < 708) {
+  const auto& game = round.game;
+  const auto button = [&](int cx, int value, const char* text, bool enabled = true) {
+    const int width = area.width / 2 - 16;
+    renderer.drawRoundedRect(cx - width / 2, bottom - 52, width, 48, 2, 6, true);
+    label(renderer, cx, bottom - 28, text);
+    if (enabled) hit(cx - width / 2, bottom - 52, width, 48, value);
+  };
+  if (prompt != Prompt::None && prompt != Prompt::Complete) {
+    const char* message = tr(STR_CARD_REDEAL);
+    if (prompt == Prompt::Leave) message = tr(STR_CARD_LEAVE);
+    if (prompt == Prompt::Reset) message = tr(STR_CARD_RESET);
+    label(renderer, center, top + area.height / 2, message, true, true);
+    button(left + area.width / 4, Cancel, tr(STR_CANCEL));
+    button(right - area.width / 4, Confirm, tr(STR_CONFIRM));
+    return;
+  }
+  if (!fitsBoard(area)) {
     label(renderer, center, top + area.height / 2, tr(STR_CARD_PORTRAIT));
     return;
   }
 
+  if (loadFailed) {
+    label(renderer, center, top + area.height / 2, tr(STR_CARD_BAD_SAVE));
+    button(center, Deal, tr(STR_CARD_DEAL));
+    return;
+  }
+  const auto scores = [&](int y, bool final) {
+    char text[64];
+    std::snprintf(text, sizeof(text), "%s  %d", final ? tr(STR_CARD_FINAL) : tr(STR_CARD_SCORE), game.score());
+    label(renderer, left + area.width / 4, y, text, true, true);
+    std::snprintf(text, sizeof(text), "%s  %d", tr(STR_CARD_HIGH), round.highScore());
+    label(renderer, right - area.width / 4, y, text, true, true);
+  };
+  if (game.won()) {
+    label(renderer, center, top + 21, tr(STR_SOLITAIRE), true, true);
+    const int cy = top + area.height / 2;
+    for (int i = 0; i < 4; ++i)
+      drawCard(renderer, center - 150 + 78 * i, cy - 168, 66, 92, {13, static_cast<Suit>(i)}, false);
+    renderer.fillRoundedRect(center - 150, cy - 45, 300, 64, 8, Color::Black);
+    label(renderer, center, cy - 13, tr(STR_CARD_WIN), false, true);
+    scores(cy + 75, true);
+    if (saveFailed) label(renderer, center, cy + 136, tr(STR_SAVE_PROGRESS_FAILED));
+    button(center, Deal, tr(STR_CARD_DEAL));
+    return;
+  }
   constexpr int gap = 6;
   const int w = (area.width - 6 * gap) / 7;
   const int h = std::min(92, w * 7 / 5);
@@ -201,30 +276,34 @@ void SolitaireActivity::drawBoard(UiScreen& screen) {
     }
   }
   renderer.drawLine(left, footer, right - 1, footer);
-  const auto button = [&](int cx, int value, const char* text) {
-    const int width = area.width / 2 - 16;
-    renderer.drawRoundedRect(cx - width / 2, bottom - 52, width, 48, 2, 6, true);
-    label(renderer, cx, bottom - 28, text);
-    hit(cx - width / 2, bottom - 52, width, 48, value);
-  };
-  if (confirming) {
-    label(renderer, center, footer + 25, tr(STR_CARD_REDEAL));
-    button(left + area.width / 4, Cancel, tr(STR_CANCEL));
-    button(right - area.width / 4, Confirm, tr(STR_CONFIRM));
-    return;
-  }
-  if (game.won())
-    label(renderer, center, footer + 25, tr(STR_CARD_WIN), true, true);
+  if (saveFailed)
+    label(renderer, center, top + 21, tr(STR_SAVE_PROGRESS_FAILED));
   else if (invalid)
-    label(renderer, center, footer + 25, tr(STR_CARD_ILLEGAL));
+    label(renderer, center, top + 21, tr(STR_CARD_ILLEGAL));
   else if (focus.rank) {
     const char* suits[] = {tr(STR_CARD_SPADES), tr(STR_CARD_HEARTS), tr(STR_CARD_CLUBS), tr(STR_CARD_DIAMONDS)};
     char name[64];
     std::snprintf(name, sizeof(name), "%s  /  %s", rankLabel(focus.rank), suits[focus.suit]);
-    label(renderer, center, footer + 25, name, true, true);
-  } else if (!game.stockCount() && game.wasteCount())
-    label(renderer, center, footer + 25, tr(STR_CARD_RECYCLE));
-  else
-    label(renderer, center, footer + 25, tr(STR_CARD_INSPECT));
-  button(center, Deal, tr(STR_CARD_DEAL));
+    label(renderer, center, top + 21, name, true, true);
+  } else
+    label(renderer, center, top + 21, tr(STR_SOLITAIRE), true, true);
+  if (prompt == Prompt::Complete) {
+    const int cy = top + area.height / 2;
+    renderer.fillRoundedRect(center - 212, cy - 96, 424, 192, 10, Color::White);
+    renderer.drawRoundedRect(center - 212, cy - 96, 424, 192, 2, 10, true);
+    label(renderer, center, cy - 60, tr(STR_CARD_FLIPPED));
+    label(renderer, center, cy - 20, tr(STR_CARD_COMPLETE), true, true);
+    const auto option = [&](int cx, int action, const char* text) {
+      renderer.drawRoundedRect(cx - 88, cy + 20, 176, 54, 2, 6, true);
+      label(renderer, cx, cy + 47, text);
+      hit(cx - 88, cy + 20, 176, 54, action);
+    };
+    option(center - 98, Cancel, tr(STR_NO));
+    option(center + 98, Confirm, tr(STR_YES));
+    scores(footer + 25, false);
+    return;
+  }
+  scores(footer + 25, false);
+  button(left + area.width / 4, Undo, tr(STR_CARD_UNDO), round.canUndo());
+  button(right - area.width / 4, Deal, tr(STR_CARD_DEAL));
 }

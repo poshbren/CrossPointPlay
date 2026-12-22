@@ -43,6 +43,27 @@ Click the face-down stock at the top left to draw one card. The number at
 the top right shows how many remain. Click the empty stock to recycle the
 waste, then click again to draw.
 
-**New deal → Confirm** advances to the next deal. **Cancel** keeps your game.
-**Back** cancels the prompt if it is open. Leaving the board with **Back**
-discards the game. Reopening Solitaire starts the same first deal for testing.
+**Undo** reverses the last successful action, including drawing, recycling
+or turning up a card as part of a move. Up to eight actions are available.
+Winning ends the round and disables Undo, including for the last move.
+**New Deal → Confirm** starts a shuffled game and clears undo history.
+**Cancel** or **Back** closes the prompt without changing the game.
+
+The game saves after each move. **Back** leaves the board. Reopen Solitaire
+to resume, including the score and undo history. If saving fails, Back retries
+the save and asks before leaving without it. The two alternating files in
+`/.crosspoint/` are named `solitaire-v1-a.bin` and `solitaire-v1-b.bin`.
+If neither save can be read, back them up before confirming a replacement.
+Replacing them also resets the high score.
+
+Each card on a foundation is worth 10 points. Each revealed face-down card
+is worth 5 points. Subtract one point per successful action, including draws
+and recycling. The display stops at zero. Returning a card from a foundation
+removes its 10 points. Undo restores the previous score.
+
+When all seven columns have no face-down cards, **Auto Complete?** appears.
+**Yes** plays the remaining cards to the foundations. Each move, draw and
+recycle costs the same as in manual play. **No** or **Back** keeps you in
+control. The prompt returns if you reopen an eligible game or undo the
+last flip and reveal the card again. **High Score** tracks your best
+completed game. **New Deal** starts a shuffled game after a win.

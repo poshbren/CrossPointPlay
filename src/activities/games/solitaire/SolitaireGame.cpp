@@ -50,6 +50,7 @@ void SolitaireGame::distribute(CardAt cardAtIndex) {
   remaining = static_cast<int>(stock.size());
   drawn = 0;
   foundations.fill(0);
+  actions = 0;
 }
 
 int SolitaireGame::columnSize(int col) const { return validColumn(col) ? columns[col].size : 0; }
@@ -68,9 +69,37 @@ bool SolitaireGame::won() const {
   return std::all_of(foundations.begin(), foundations.end(), [](int rank) { return rank == 13; });
 }
 
+bool SolitaireGame::canAutoComplete() const {
+  return !won() && std::all_of(columns.begin(), columns.end(), [](const Column& col) { return col.hidden == 0; });
+}
+
+bool SolitaireGame::autoComplete() {
+  if (!canAutoComplete()) return false;
+  const auto before = snapshot();
+  // Each remaining suit's next card is either accessible by cycling the stock
+  // or covered only by lower ranks. A full pass must therefore make progress.
+  int draws = 0;
+  while (!won()) {
+    bool moved = wasteToFoundation();
+    for (int col = 0; col < 7; ++col) {
+      if (columnToFoundation(col)) moved = true;
+    }
+    if (moved) {
+      draws = 0;
+    } else if (draws >= remaining + 1 || !draw()) {
+      restore(before);
+      return false;
+    } else {
+      ++draws;
+    }
+  }
+  return true;
+}
+
 bool SolitaireGame::draw() {
   if (remaining == 0) return false;
   drawn = drawn == remaining ? 0 : drawn + 1;
+  countAction();
   return true;
 }
 
@@ -103,6 +132,7 @@ bool SolitaireGame::moveRun(int source, int firstRow, int destination) {
   Column& to = columns[destination];
   for (int i = firstRow; i < from.size; ++i) to.cards[to.size++] = from.cards[i];
   from.truncate(firstRow);
+  countAction();
   return true;
 }
 
@@ -111,6 +141,7 @@ bool SolitaireGame::wasteToColumn(int destination) {
   Column& to = columns[destination];
   to.cards[to.size++] = *wasteTop();
   removeWaste();
+  countAction();
   return true;
 }
 
@@ -123,6 +154,7 @@ bool SolitaireGame::promote(Card card) {
 bool SolitaireGame::wasteToFoundation() {
   if (!drawn || !promote(*wasteTop())) return false;
   removeWaste();
+  countAction();
   return true;
 }
 
@@ -131,6 +163,7 @@ bool SolitaireGame::columnToFoundation(int source) {
   Column& from = columns[source];
   if (!promote(from.cards[from.size - 1])) return false;
   from.truncate(from.size - 1);
+  countAction();
   return true;
 }
 
@@ -140,6 +173,89 @@ bool SolitaireGame::foundationToColumn(Suit suit, int destination) {
   Column& to = columns[destination];
   to.cards[to.size++] = card;
   --foundations[suit];
+  countAction();
+  return true;
+}
+
+// Even a complete board is worth at most 625 points before the action cost.
+void SolitaireGame::countAction() { actions = std::min(625, actions + 1); }
+
+int SolitaireGame::score() const {
+  int points = 21 * 5 - actions;
+  for (const auto& col : columns) points -= col.hidden * 5;
+  for (int rank : foundations) points += rank * 10;
+  return std::max(0, points);
+}
+
+namespace {
+constexpr int Foundations = 14, Remaining = 18, Drawn = 19, Actions = 20, Cards = 22;
+int id(Card card) { return card.suit * 13 + card.rank - 1; }
+Card decode(int value) { return {value % 13 + 1, static_cast<Suit>(value / 13)}; }
+int actionCount(const SolitaireGame::Snapshot& state) { return state[Actions] + 256 * state[Actions + 1]; }
+}  // namespace
+
+SolitaireGame::Snapshot SolitaireGame::snapshot() const {
+  Snapshot state{};
+  int next = Cards;
+  for (int i = 0; i < 7; ++i) {
+    const auto& col = columns[i];
+    state[2 * i] = col.size;
+    state[2 * i + 1] = col.hidden;
+    for (int row = 0; row < col.size; ++row) state[next++] = id(col.cards[row]);
+  }
+  for (int i = 0; i < 4; ++i) state[Foundations + i] = foundations[i];
+  state[Remaining] = remaining;
+  state[Drawn] = drawn;
+  state[Actions] = actions & 255;
+  state[Actions + 1] = actions >> 8;
+  for (int i = 0; i < remaining; ++i) state[next++] = id(stock[i]);
+  return state;
+}
+
+bool SolitaireGame::valid(const Snapshot& state) {
+  if (state[Remaining] > 24 || state[Drawn] > state[Remaining] || actionCount(state) > 625) return false;
+  // Check IDs before converting any visible pair to a Suit.
+  if (std::any_of(state.begin() + Cards, state.end(), [](uint8_t value) { return value >= 52; })) return false;
+  int total = state[Remaining];
+  bool seen[52]{};
+  for (int i = 0; i < 4; ++i) {
+    const int rank = state[Foundations + i];
+    if (rank > 13) return false;
+    total += rank;
+    for (int j = 0; j < rank; ++j) seen[13 * i + j] = true;
+  }
+  int next = Cards;
+  for (int i = 0; i < 7; ++i) {
+    const int size = state[2 * i], hidden = state[2 * i + 1];
+    total += size;
+    if (total > 52 || hidden > i || hidden > std::max(0, size - 1) || size - hidden > 13) return false;
+    for (int j = hidden + 1; j < size; ++j)
+      if (!follows(decode(state[next + j - 1]), decode(state[next + j]))) return false;
+    next += size;
+  }
+  if (total != 52) return false;
+  for (int i = Cards; i < next + state[Remaining]; ++i) {
+    const int value = state[i];
+    if (seen[value]) return false;
+    seen[value] = true;
+  }
+  return true;
+}
+
+bool SolitaireGame::restore(const Snapshot& state) {
+  if (!valid(state)) return false;
+  int next = Cards;
+  for (int i = 0; i < 7; ++i) {
+    auto& col = columns[i];
+    col.size = state[2 * i];
+    col.hidden = state[2 * i + 1];
+    for (int j = 0; j < col.size; ++j) col.cards[j] = decode(state[next++]);
+  }
+  for (int i = 0; i < 4; ++i) foundations[i] = state[Foundations + i];
+  remaining = state[Remaining];
+  drawn = state[Drawn];
+  actions = actionCount(state);
+  for (int i = 0; i < remaining; ++i) stock[i] = decode(state[next++]);
   return true;
 }
 }  // namespace solitaire

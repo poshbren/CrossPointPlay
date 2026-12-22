@@ -3,7 +3,7 @@
 #include <iostream>
 #include <random>
 
-#include "SolitaireGame.h"
+#include "SolitaireRound.h"
 
 using namespace solitaire;
 using Deck = SolitaireGame::Deck;
@@ -99,9 +99,14 @@ void testRuns() {
   assert(!g.moveRun(-1, 0, 0) && !g.moveRun(0, 0, 7));
   assert(!g.moveRun(3, 3, 0) && !g.moveRun(2, 2, 0));
   assert(g.moveRun(2, 2, 1));
+  assert(g.score() == 4);
+  auto malformed = g.snapshot();
+  malformed[25] = 255;  // Second face-up card in column two.
+  assert(!g.restore(malformed));
   assert(g.hiddenCount(2) == 1 && g.columnSize(2) == 2);
   assert(!g.moveRun(1, 1, 4));
   assert(g.moveRun(1, 1, 0));
+  assert(g.score() == 8);
   assert(g.hiddenCount(1) == 0 && g.cardAt(0, 2)->rank == 11);
   assert(g.draw() && g.wasteToColumn(0));
   assert(g.columnSize(0) == 4 && !g.wasteTop() && g.stockCount() == 23);
@@ -142,20 +147,62 @@ void testWin() {
   for (int col = 0; col < 7; ++col) {
     for (int row = col; row >= 0; --row) deck[row * (13 - row) / 2 + col] = sequence[next++];
   }
-  SolitaireGame game(1);
+  SolitaireRound round(1);
+  auto& game = round.game;
   assert(game.deal(deck));
+  const auto original = game.snapshot();
+  assert(!game.autoComplete() && game.snapshot() == original);
   for (int col = 0; col < 7; ++col) {
-    for (int i = 0; i <= col; ++i) assert(game.columnToFoundation(col));
+    for (int i = 0; i <= col; ++i) {
+      assert(game.columnToFoundation(col));
+      if (col == 6 && i == 5) {
+        auto finish = game;
+        assert(finish.canAutoComplete() && finish.autoComplete());
+        assert(finish.won() && finish.score() == 549 && !finish.autoComplete());
+        assert(!game.won() && game.stockCount() == 24);
+      }
+    }
     assert(!game.columnToFoundation(col));
   }
+  auto recycled = game;
+  for (int i = 0; i < 24; ++i) assert(recycled.draw());
+  assert(recycled.autoComplete() && recycled.score() == 524);
   for (int i = 0; i < 24; ++i) {
     assert(!game.won() && game.draw() && game.wasteToFoundation());
   }
   assert(game.won() && !game.draw() && !game.foundationToColumn(Hearts, 0));
   checkDeck(game);
-  game.newGame(123);
+  assert(round.record() && !round.canUndo());
+  assert(game.score() == 549 && round.highScore() == 549);
+  round.start(123);
+  assert(!round.canUndo() && game.score() == 0 && round.highScore() == 549);
   assert(!game.won() && game.stockCount() == 24);
   checkDeck(game);
+}
+
+void testUndo() {
+  SolitaireRound round(42);
+  auto& g = round.game;
+  assert(!round.undo() && !round.record());
+  for (int i = 0; i < 17; ++i) assert(g.draw() && round.record());
+  const auto position = g.snapshot();
+  for (int i = 0; i < 8; ++i) assert(g.draw() && round.record());
+  assert(g.stockCount() == 24);
+  for (int i = 0; i < 8; ++i) assert(round.undo());
+  assert(!round.undo() && g.snapshot() == position);
+  auto broken = position;
+  broken[0] = 255;
+  assert(!g.restore(broken));
+  broken = position;
+  broken[22] = broken[23];
+  assert(!g.restore(broken) && g.snapshot() == position);
+  round.start(19);
+  auto deck = ordered();
+  place(deck, 7, {1, Clubs});
+  assert(g.deal(deck) && round.record());
+  const auto before = g.snapshot();
+  assert(g.columnToFoundation(1) && round.record() && g.score() == 14);
+  assert(round.undo() && g.score() == 0 && g.snapshot() == before);
 }
 
 void stress() {
@@ -185,6 +232,8 @@ void stress() {
           g.foundationToColumn(static_cast<Suit>(random() % 4), col);
           break;
       }
+      const auto saved = g.snapshot();
+      assert(g.restore(saved) && g.snapshot() == saved);
       checkDeck(g);
     }
   }
@@ -200,6 +249,8 @@ int main() {
   std::cout << "PASS  Stock, waste, recycling, foundations and empty columns\n";
   testWin();
   std::cout << "PASS  Complete deal to win, then restart\n";
+  testUndo();
+  std::cout << "PASS  Undo, score, high score and malformed positions\n";
   stress();
   std::cout << "PASS  50,000 attempted actions with full deck checks\n";
   std::cout << "Game state on this host: " << sizeof(SolitaireGame) << " bytes\n";

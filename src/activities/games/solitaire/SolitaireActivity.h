@@ -1,5 +1,5 @@
 #pragma once
-#include "SolitaireGame.h"
+#include "SolitaireRound.h"
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
 
@@ -25,10 +25,12 @@ class SolitaireActivity final : public Activity, private UiAppHost {
   void choose(int value, int y);
   void tapColumn(int col, int y);
   void tapFoundation(solitaire::Suit suit);
-  uint32_t seed = 42;
-  solitaire::SolitaireGame game{seed};
+  solitaire::SolitaireRound round;
+  bool saveFailed = false;
+  bool loadFailed = false;
   StackLayout stacks[7]{};
   Selection selected;
-  bool confirming = false;
+  enum class Prompt { None, Redeal, Leave, Reset, Complete };
+  Prompt prompt = Prompt::None;
   bool invalid = false;
 };
