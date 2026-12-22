@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "CardRenderer.h"
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -34,6 +35,7 @@ void SolitaireActivity::onEnter() {
   resetUi();
   repaint = {};
   boardReady = false;
+  paintsSinceCleanup = 0;
   loadFailed = !round.load();
   if (!loadFailed && !round.hasSave()) saveFailed = !round.save();
   if (!loadFailed && round.game.canAutoComplete() && fitsBoard(UITheme::getInstance().getContentArea(renderer)))
@@ -97,7 +99,7 @@ void SolitaireActivity::choose(int value, int y) {
   {
     RenderLock lock;
     auto& game = round.game;
-    closeRouting();
+    const bool wasInvalid = invalid;
     invalid = false;
     const int previousScore = game.score();
     const int source = selected.source == Source::Column ? selected.index : -1;
@@ -138,8 +140,11 @@ void SolitaireActivity::choose(int value, int y) {
       } else if (value >= FirstColumn) {
         tapColumn(value, y);
       }
-      changed = round.record();
+      // A rejected move preserves the selection. Repeating it leaves the same error visible.
+      if (invalid && wasInvalid) return;
+      if (!invalid) changed = round.record();
     }
+    closeRouting();
     if (changed && !wasReady && game.canAutoComplete()) prompt = Prompt::Complete;
     // Undo may affect any column. Dialogs, wins and score changes also touch the footer.
     repaint = {};
@@ -169,14 +174,20 @@ void SolitaireActivity::render(RenderLock&&) {
   const bool board = !loadFailed && prompt == Prompt::None && !round.game.won() &&
                      renderer.getOrientation() == GfxRenderer::Portrait &&
                      fitsBoard(UITheme::getInstance().getContentArea(renderer));
-  repaint.regional = repaint.regional && board;
+  // Count actual paints, including windows. A cleanup replaces the scheduled paint.
+  const bool cleanup = SETTINGS.refreshFrequency != CrossPointSettings::REFRESH_NEVER &&
+                       ++paintsSinceCleanup >= SETTINGS.getRefreshFrequency();
+  if (cleanup) paintsSinceCleanup = 0;
+  repaint.regional = repaint.regional && board && !cleanup;
   if (!repaint.regional) renderer.clearScreen();
   renderUi();
   if (repaint.regional) {
     LOG_DBG("SOL", "Window %d x %d", renderer.getScreenWidth(), repaint.bottom);
     renderer.displayWindow(0, 0, renderer.getScreenWidth(), repaint.bottom);
   } else {
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    // Use the reader cleanup waveform. On the A4 this drives the whole panel.
+    if (cleanup) LOG_DBG("SOL", "Periodic cleanup");
+    renderer.displayBuffer(cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   }
   boardReady = board;
   repaint = {};

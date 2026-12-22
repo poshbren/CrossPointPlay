@@ -38,6 +38,7 @@ class SolitaireActivity final : public Activity, private UiAppHost {
     int bottom = 0;
   } repaint;
   bool boardReady = false;
+  int paintsSinceCleanup = 0;
   Selection selected;
   enum class Prompt { None, Redeal, Leave, Reset, Complete };
   Prompt prompt = Prompt::None;

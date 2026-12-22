@@ -67,3 +67,9 @@ recycle costs the same as in manual play. **No** or **Back** keeps you in
 control. The prompt returns if you reopen an eligible game or undo the
 last flip and reveal the card again. **High Score** tracks your best
 completed game. **New Deal** starts a shuffled game after a win.
+
+Solitaire uses **Settings → Display → Refresh Frequency** for e-ink cleanup.
+The page count means screen updates in Solitaire, including the opening
+board, selections and dialogs. The counter starts over on entering Solitaire.
+The default is 15 updates. **Never** disables periodic cleanup. This setting
+also controls book reading. No cleanup timer runs while the board is idle.
