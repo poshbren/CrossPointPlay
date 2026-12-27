@@ -31,6 +31,18 @@ Browse Files to Double Tap or Long Press. These assignments apply while reading;
 the default Tap action remains Home. Set Double Tap to Ignore if you want a
 single tap to act without waiting for a possible second tap.
 
+## Sudoku on the EEGOREAD A4
+
+In portrait orientation, open **Games → Sudoku**. Choose Easy, Medium, or Hard.
+Tap an empty cell and then a number. Bold clues stay fixed. Tap **Notes** to
+toggle pencil mode, then tap numbers to add or remove candidates. Entering a
+digit clears matching notes from its row, column, and box. **Erase** clears
+the selected entry or notes. **Undo** restores up to 64 edits, including notes.
+
+Edits save automatically. Reopen Sudoku to resume. **New Game** opens the
+difficulty picker. Choosing a level replaces the saved puzzle. Tap **Cancel**
+to keep playing the current puzzle.
+
 ## Solitaire on the EEGOREAD A4 simulator
 
 In portrait orientation, open **Games → Solitaire**. Click a face-up card

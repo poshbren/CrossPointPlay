@@ -10,6 +10,7 @@
 #include "activities/util/DetailsActivity.h"
 #include "components/UITheme.h"
 #include "solitaire/SolitaireActivity.h"
+#include "sudoku/SudokuActivity.h"
 
 namespace fui = freeink::ui;
 
@@ -21,6 +22,11 @@ struct Game {
   const game_icons::Mask& icon;
 };
 
+#if defined(FREEINK_DEVICE_EEGO_A4)
+constexpr int playableGames = 2;
+#else
+constexpr int playableGames = 1;
+#endif
 constexpr Game games[] = {
     {StrId::STR_SOLITAIRE, StrId::STR_GAMES_KLONDIKE, StrId::STR_GAMES_CARDS_GOAL, game_icons::solitaire},
     {StrId::STR_GAMES_SUDOKU, StrId::STR_GAMES_NUMBERS, StrId::STR_GAMES_SUDOKU_GOAL, game_icons::sudoku},
@@ -34,7 +40,7 @@ GamesActivity::GamesActivity(GfxRenderer& renderer, MappedInputManager& mappedIn
   for (int i = 0; i < GAME_COUNT; ++i) {
     rows[i].label = I18N.get(games[i].title);
     rows[i].subtitle = I18N.get(games[i].subtitle);
-    rows[i].value = i == 0 ? tr(STR_CARD_PLAY) : tr(STR_GAMES_PREVIEW);
+    rows[i].value = i < playableGames ? tr(STR_CARD_PLAY) : tr(STR_GAMES_PREVIEW);
     rows[i].icon = {games[i].icon.bits, 32, 32, fui::BitmapFormat::Mask1};
     rows[i].actionValue = i;
   }
@@ -55,6 +61,11 @@ void GamesActivity::activateIndex(int index) {
 
   if (index == 0) {
     activityManager.pushActivity(std::make_unique<SolitaireActivity>(renderer, mappedInput));
+    return;
+  }
+
+  if (playableGames > 1 && index == 1) {
+    activityManager.pushActivity(std::make_unique<SudokuActivity>(renderer, mappedInput));
     return;
   }
 
