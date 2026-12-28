@@ -1,8 +1,24 @@
 diff --git a/src/HalDisplay.h b/src/HalDisplay.h
-index eeef57d..e33271c 100644
+index eeef57d..de43793 100644
 --- a/src/HalDisplay.h
 +++ b/src/HalDisplay.h
-@@ -33,6 +33,9 @@ public:
+@@ -1,2 +1,5 @@
+ #pragma once
++#ifndef CROSSPOINT_GRAY_UI
++#define CROSSPOINT_GRAY_UI 0
++#endif
+ #include <Arduino.h>
+@@ -7,2 +10,9 @@ class HalDisplay {
+ public:
++  static constexpr float UI_SCALE = 1.0f;
++  // SDL has no retained panel state to restore after sleep.
++  void setGlassFrame(const uint8_t*) {}
++  void displayGrayBuffer(bool turnOffScreen, void (*idleWork)(void*), void* ctx) {
++    if (idleWork) idleWork(ctx);
++    displayGrayBuffer(turnOffScreen);
++  }
+   using Controller = BoardConfig::DisplayController;
+@@ -33,6 +43,9 @@ public:
    const char* controllerName() const;
    const char* panelName() const { return nullptr; }
  
@@ -12,7 +28,7 @@ index eeef57d..e33271c 100644
    void setReaderRefresh(bool) {}
    // The SDL preview already composes all grayscale levels.
    void setOverlayFullTone(bool) {}
-@@ -81,6 +84,10 @@ public:
+@@ -81,6 +94,10 @@ public:
    void waitRefreshComplete();
    bool supportsAsyncRefresh() const;
    void displayWindow(int x, int y, int w, int h);
