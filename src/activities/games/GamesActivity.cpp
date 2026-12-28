@@ -8,6 +8,7 @@
 
 #include "GameIcons.h"
 #include "activities/util/DetailsActivity.h"
+#include "blackjack/BlackjackActivity.h"
 #include "components/UITheme.h"
 #include "solitaire/SolitaireActivity.h"
 #include "sudoku/SudokuActivity.h"
@@ -23,14 +24,14 @@ struct Game {
 };
 
 #if defined(FREEINK_DEVICE_EEGO_A4)
-constexpr int playableGames = 2;
+constexpr int playableGames = 3;
 #else
 constexpr int playableGames = 1;
 #endif
 constexpr Game games[] = {
     {StrId::STR_SOLITAIRE, StrId::STR_GAMES_KLONDIKE, StrId::STR_GAMES_CARDS_GOAL, game_icons::solitaire},
     {StrId::STR_GAMES_SUDOKU, StrId::STR_GAMES_NUMBERS, StrId::STR_GAMES_SUDOKU_GOAL, game_icons::sudoku},
-    {StrId::STR_GAMES_CHESS, StrId::STR_GAMES_STRATEGY, StrId::STR_GAMES_CHESS_GOAL, game_icons::chess},
+    {StrId::STR_BJ_TITLE, StrId::STR_BJ_SUB, StrId::STR_BJ_RULES, game_icons::blackjack},
 };
 }  // namespace
 
@@ -69,6 +70,10 @@ void GamesActivity::activateIndex(int index) {
     return;
   }
 
+  if (index == 2 && index < playableGames) {
+    activityManager.pushActivity(std::make_unique<BlackjackActivity>(renderer, mappedInput));
+    return;
+  }
   DetailsSpec preview;
   preview.header = tr(STR_GAMES);
   preview.title = rows[index].label;

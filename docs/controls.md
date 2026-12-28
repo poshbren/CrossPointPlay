@@ -31,6 +31,18 @@ Browse Files to Double Tap or Long Press. These assignments apply while reading;
 the default Tap action remains Home. Set Double Tap to Ignore if you want a
 single tap to act without waiting for a possible second tap.
 
+## Blackjack on the EEGOREAD A4
+
+Open **Games → Blackjack** in portrait mode. Each visit starts with $100 in
+play money. Tap **+$5** or **+$10** to build a bet. **Clear** resets the bet.
+Tap **Deal** to start a hand with a freshly shuffled deck.
+
+Tap **Hit** to draw or **Stand** to let the dealer play. Aces count as 1 or 11.
+The dealer stands on all 17s. Wins pay even money, including blackjack.
+A tie returns your bet. **Next Hand** keeps your previous bet up to the
+remaining balance. At $0 after settlement, tap **New Game** to restart.
+**Back** ends the session.
+
 ## Sudoku on the EEGOREAD A4
 
 In portrait orientation, open **Games → Sudoku**. Choose Easy, Medium, or Hard.
