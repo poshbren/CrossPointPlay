@@ -30,15 +30,13 @@
 #include "fontIds.h"
 #include "util/BookProgress.h"
 
-int HomeActivity::getMenuItemCount() const {
-  int count = 4;  // File Browser, Library, File transfer, Settings
-  if (!recentBooks.empty()) {
-    count += recentBooks.size();
-  }
-  if (slotItem() != HomeMenuItem::NONE) {
-    count++;
-  }
-  return count;
+int HomeActivity::getMenuItemCount() const { return menu.count + static_cast<int>(recentBooks.size()); }
+
+Rect HomeActivity::menuBounds() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true);
+  const int top = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+  return Rect{safe.x, top, safe.width, std::max(0, safe.y + safe.height - top)};
 }
 
 void HomeActivity::loadRecentBooks(int maxBooks) {
@@ -269,11 +267,7 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
 void HomeActivity::onEnter() {
   Activity::onEnter();
 
-  hasOpdsServers = OPDS_STORE.hasServers();
-  // Plugin System is the global opt-in. Once enabled, expose the Plugins entry
-  // even when no SD plugins are installed yet so Plugin Hub can be installed
-  // from inside the Plugins screen (or users can sideload plugins manually).
-  hasPlugins = SETTINGS.pluginsEnabled != 0;
+  menu.build(SETTINGS.pluginsEnabled != 0, OPDS_STORE.hasServers());
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (UITheme::getInstance().hasCoverGridHome()) {
@@ -286,20 +280,14 @@ void HomeActivity::onEnter() {
   if (coverGridUi) {
     fillCoverGridFromLibrary();
     resolveGridCoverPaths();
-    const HomeMenuItem slot = slotItem();
-    coverGridUi->begin(recentBooks,
-                       slot == HomeMenuItem::PLUGINS        ? CoverGridHomeUi::SlotTab::PLUGINS
-                       : slot == HomeMenuItem::GAMES        ? CoverGridHomeUi::SlotTab::GAMES
-                       : slot == HomeMenuItem::OPDS_BROWSER ? CoverGridHomeUi::SlotTab::OPDS
-                                                            : CoverGridHomeUi::SlotTab::NONE,
-                       hasContinueReading);
+    coverGridUi->begin(recentBooks, menu, hasContinueReading);
   } else if (hasContinueReading &&
              (SETTINGS.uiTheme == CrossPointSettings::LYRA || SETTINGS.uiTheme == CrossPointSettings::COVER_GRID)) {
     continueReadingProgress = loadBookProgress(recentBooks.front().path);
   }
 
   const auto base = static_cast<int>(recentBooks.size());
-  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem());
+  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menu.indexOf(initialMenuItem);
 
   // Trigger first update
   requestUpdate();
@@ -361,7 +349,8 @@ void HomeActivity::loop() {
       return;
     }
     const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex, slotItem())) {
+    if (menuIndex < 0 || menuIndex >= menu.count) return;
+    switch (menu.items[menuIndex].action) {
       case HomeMenuItem::FILE_BROWSER:
         onFileBrowserOpen();
         break;
@@ -486,14 +475,14 @@ void HomeActivity::loop() {
     return;
   }
 
-  const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+  const Rect bounds = menuBounds();
   const int renderedMenuCount =
       menuCount - (metrics.homeContinueReadingInMenu ? 0 : static_cast<int>(recentBooks.size()));
   int menuRow = -1;
   // Row height from the theme, not the metrics table: RoundedRaff draws
   // font-derived rows and the touch grid must match the visuals exactly.
-  const int menuRowHeight = GUI.getMenuRowHeight(renderer);
-  const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + metrics.menuSpacing, renderedMenuCount,
+  const int menuRowHeight = GUI.fittedMenuRowHeight(renderer, bounds.height, renderedMenuCount);
+  const auto menuTouch = mappedInput.rowTouch(menuRow, bounds.y, menuRowHeight + metrics.menuSpacing, renderedMenuCount,
                                               0, INT32_MAX, menuRowHeight);
   if (menuTouch != MappedInputManager::RowTouch::None) {
     const int touchedIndex =
@@ -514,7 +503,6 @@ void HomeActivity::loop() {
 void HomeActivity::render(RenderLock&&) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
-  const auto pageHeight = renderer.getScreenHeight();
   // Content columns clear the bezel insets on rounded panels. The header
   // self-insets in drawHeader, so only the cover/menu need it here.
   const Rect content = UITheme::getInstance().getContentArea(renderer);
@@ -585,34 +573,14 @@ void HomeActivity::render(RenderLock&&) {
                           recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
                           std::bind(&HomeActivity::storeCoverBuffer, this), continueReadingProgress);
 
-  // Build menu items dynamically
-  std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER),
-                                        tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Settings};
-
-  if (slotItem() == HomeMenuItem::GAMES) {
-    menuItems.insert(menuItems.begin() + 2, tr(STR_GAMES));
-    menuIcons.insert(menuIcons.begin() + 2, Blocks);
-  } else if (slotItem() != HomeMenuItem::NONE) {
-    menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
-    menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
-  }
-
-  if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
-    // Insert Continue Reading at the top if enabled in theme
-    menuItems.insert(menuItems.begin(), tr(STR_CONTINUE_READING));
-    menuIcons.insert(menuIcons.begin(), Book);
-  }
-
+  const int resume = metrics.homeContinueReadingInMenu && !recentBooks.empty() ? 1 : 0;
   GUI.drawButtonMenu(
-      renderer,
-      Rect{content.x, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, content.width,
-           pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
-                         metrics.homeMenuTopOffset + metrics.buttonHintsHeight)},
-      static_cast<int>(menuItems.size()),
-      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
-      [&menuItems](int index) { return std::string(menuItems[index]); },
-      [&menuIcons](int index) { return menuIcons[index]; });
+      renderer, menuBounds(), menu.count + resume,
+      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - static_cast<int>(recentBooks.size()),
+      [this, resume](int index) {
+        return std::string(index < resume ? tr(STR_CONTINUE_READING) : I18N.get(menu.items[index - resume].title));
+      },
+      [this, resume](int index) { return index < resume ? Book : menu.items[index - resume].icon; });
 
   const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
                                             tr(STR_DIR_DOWN));

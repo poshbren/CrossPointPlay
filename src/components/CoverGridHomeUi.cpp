@@ -10,12 +10,8 @@
 
 #include "MappedInputManager.h"
 #include "UITheme.h"
-#include "icons/blocks.h"
 #include "icons/book.h"
-#include "icons/folder.h"
-#include "icons/library.h"
-#include "icons/settings2.h"
-#include "icons/transfer.h"
+#include "themes/lyra/LyraTheme.h"
 #include "util/BookProgress.h"
 
 namespace fui = freeink::ui;
@@ -33,9 +29,9 @@ int rememberedThumbHeight = 0;
 CoverGridHomeUi::CoverGridHomeUi(GfxRenderer& renderer)
     : UiAppHost(renderer), coverCache(renderer), renderer(renderer) {}
 
-void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, const SlotTab slot, bool continuing) {
+void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, const HomeMenu& homeMenu, bool continuing) {
   books = &recent;
-  slotTab = slot;
+  menu = &homeMenu;
   hasContinueReading = continuing;
   if (!recent.empty()) coverCache.begin();
   resetUi();
@@ -125,7 +121,9 @@ void CoverGridHomeUi::draw(UiScreen& screen) {
   // The board's tab height sits at the bottom of the theme's slot, then its
   // offset lower; the slot itself is unchanged, so the grid keeps its size.
   const auto tabHeight = static_cast<int16_t>(tabRect.height * board.tabBarHeightPct / 100);
-  tabRect.y = static_cast<int16_t>(tabRect.y + tabRect.height - tabHeight + board.tabBarOffsetY);
+  // A board offset must keep the tab artwork and its hit targets inside the safe area.
+  const int tabBottom = std::min(tabRect.bottom() + board.tabBarOffsetY, safe.y + safe.height);
+  tabRect.y = static_cast<int16_t>(tabBottom - tabHeight);
   tabRect.height = tabHeight;
   // The board's share of the row the tabs spread across, centered.
   const auto fitTabWidth = [&board](fui::Rect rect) {
@@ -288,18 +286,14 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 }
 
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
-  static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, Settings2Icon};
-  int count = 0;
-  for (int i = 0; i < 5; ++i) {
-    if (i == 2 && slotTab == SlotTab::NONE) continue;
-    auto& tab = tabItems[count];
-    tab.value = books->size() + count;
+  for (int i = 0; i < menu->count; ++i) {
+    auto& tab = tabItems[i];
+    tab.value = books->size() + i;
     tab.selected = selected == tab.value;
     tab.label = nullptr;
-    ++count;
   }
   tabs.tabs = tabItems.data();
-  tabs.count = count;
+  tabs.count = menu->count;
   tabs.layout = fui::TabBarLayout::SpaceBetween;
   tabs.action = SELECT;
   tabs.inputMask = fui::InputTouch;
@@ -308,8 +302,8 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   tabs.iconPainter = [](fui::DrawTarget&, fui::Rect iconRect, const fui::TabItem& tab, uint8_t, void* user) {
     const auto& self = *static_cast<CoverGridHomeUi*>(user);
     const int index = tab.value - static_cast<int>(self.books->size());
-    const int icon = self.slotTab == SlotTab::NONE && index >= 2 ? index + 1 : index;
-    const uint8_t* bitmap = icon == 2 && self.slotTab == SlotTab::OPDS ? BookIcon : ICONS[icon];
+    const uint8_t* bitmap = LyraTheme::menuIcon(self.menu->items[index].icon);
+    if (!bitmap) return false;
     self.renderer.drawIcon(bitmap, iconRect.x, iconRect.y, iconRect.width);
     return true;
   };

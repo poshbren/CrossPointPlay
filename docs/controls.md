@@ -31,6 +31,11 @@ Browse Files to Double Tap or Long Press. These assignments apply while reading;
 the default Tap action remains Home. Set Double Tap to Ignore if you want a
 single tap to act without waiting for a possible second tap.
 
+## Games on Home
+
+Games has its own Home entry, even when Plugins or OPDS Browser is visible.
+On themes with icons, select the pair of dice to open Games.
+
 ## Blackjack on the EEGOREAD A4
 
 Open **Games → Blackjack** in portrait mode. Each visit starts with $100 in
